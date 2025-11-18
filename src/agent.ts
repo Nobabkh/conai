@@ -48,6 +48,22 @@ export class Agent {
     }
   }
 
+  unwrapCodeBlock(input: string): string {
+  if (!input) return input;
+
+  // Regex matches: ```lang\n content \n```
+  const codeBlockRegex = /^```[\s\S]*?\n([\s\S]*?)```$/m;
+
+  const match = input.match(codeBlockRegex);
+
+  if (match && match[1]) {
+    return match[1].trim();
+  }
+
+  return input.trim(); // no code block → return original
+}
+
+
   async chat(userMessage: string): Promise<string> {
     console.log(chalk.blue('\n💬 User: ') + userMessage);
     
@@ -69,53 +85,55 @@ export class Agent {
         spinner.stop();
 
         const message = response.choices[0].message;
-        
-        // Add assistant message to history
+        console.log(message)
         this.conversationHistory.push(message);
 
-        // Check if there's a text response
+        // If assistant has normal text output
         if (message.content) {
           finalResponse = message.content;
           console.log(chalk.green('\n🤖 Assistant: ') + finalResponse);
         }
 
-        // Check if model wants to use tools
+        // If assistant wants to call tools
         if (message.tool_calls && message.tool_calls.length > 0) {
-          console.log(chalk.yellow(`\n🔧 Using ${message.tool_calls.length} tool(s):`));
+          console.log(chalk.yellow(`\n🔧 ${message.tool_calls.length} tool call(s)`));
 
-          for (const toolCall of message.tool_calls) {
-            const toolName = toolCall.function.name;
-            const toolArgs = JSON.parse(toolCall.function.arguments);
+          for (const call of message.tool_calls) {
+            const toolName = call.function.name;
+            const args = JSON.parse(call.function.arguments);
 
-            console.log(chalk.yellow(`   • ${toolName}`));
-            console.log(chalk.gray(`     Input: ${JSON.stringify(toolArgs, null, 2)}`));
+            console.log(chalk.yellow(`• Executing: ${toolName}`));
+            console.log(chalk.gray(`  Args: ${JSON.stringify(args, null, 2)}`));
 
             try {
-              const result = await this.toolRegistry.executeTool(toolName, toolArgs);
-              const preview = result.substring(0, 150);
-              console.log(chalk.cyan(`     Result: ${preview}${result.length > 150 ? '...' : ''}`));
+              const result = await this.toolRegistry.executeTool(toolName, args);
+              console.log(
+                chalk.cyan(
+                  `  Result: ${result.substring(0, 150)}${result.length > 150 ? '...' : ''}`
+                )
+              );
 
-              // Add tool result to conversation
+              // Feed result back as a "tool" message
               this.conversationHistory.push({
                 role: 'tool',
-                tool_call_id: toolCall.id,
+                tool_call_id: call.id,
                 name: toolName,
                 content: result
               });
-            } catch (error: any) {
-              console.log(chalk.red(`     Error: ${error.message}`));
-              
+            } catch (err: any) {
+              const errMsg = `Error executing tool ${toolName}: ${err.message}`;
+              console.log(chalk.red(`  ${errMsg}`));
+
               this.conversationHistory.push({
                 role: 'tool',
-                tool_call_id: toolCall.id,
+                tool_call_id: call.id,
                 name: toolName,
-                content: `Error: ${error.message}`
+                content: errMsg
               });
             }
           }
 
-          // Continue loop to get model's response to tool results
-          continue;
+          continue; // get next model response
         }
 
         // If we got here, model is done (no more tool calls)
@@ -150,6 +168,8 @@ export class Agent {
       model: this.model,
       messages: this.conversationHistory,
       max_tokens: 4096,
+      tools: this.toolRegistry.getTools(),
+      tool_choice: 'auto'
 
     };
 
