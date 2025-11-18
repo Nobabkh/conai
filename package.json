@@ -5,7 +5,11 @@
   "main": "index.js",
   "scripts": {
     "start": "tsx src/index.ts",
-    "dev": "tsx watch src/index.ts"
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "run": "node dist/index.js",
+    "test": "tsx src/test.ts",
+    "test:deepseek": "tsx src/test.ts --deepseek --json-tools"
   },
   "dependencies": {
     "axios": "^1.6.2",

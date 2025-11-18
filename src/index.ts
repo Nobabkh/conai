@@ -4,6 +4,7 @@ import * as readline from 'readline';
 import chalk from 'chalk';
 import { Agent } from './agent.js';
 import dotenv from 'dotenv';
+import { SYSTEM_PROMPT } from './prompts/systemPrompt.js';
 
 dotenv.config();
 
@@ -11,24 +12,35 @@ async function startInteractiveMode(
   apiUrl: string,
   model: string,
   apiKey?: string,
-  systemPrompt?: string
+  systemPrompt?: string,
+  useNativeToolCalling: boolean = true
 ) {
   console.log(chalk.bold.cyan('\n╔══════════════════════════════════════════════════╗'));
   console.log(chalk.bold.cyan('║        🤖 AI Agent Console (OpenAI API)        ║'));
   console.log(chalk.bold.cyan('╚══════════════════════════════════════════════════╝'));
   console.log(chalk.white(`\n📡 API URL: ${apiUrl}`));
   console.log(chalk.white(`🤖 Model: ${model}`));
+  console.log(chalk.white(`🔧 Tool Mode: ${useNativeToolCalling ? 'Native Function Calling' : 'JSON Format'}`));
   if (systemPrompt) {
-    console.log(chalk.white(`💭 System: ${systemPrompt.substring(0, 50)}...`));
+    console.log(chalk.white(`\n💭 System Prompt:`));
+    const lines = systemPrompt.split('\n').filter(l => l.trim());
+    lines.slice(0, 3).forEach(line => {
+      console.log(chalk.gray(`   ${line.trim().substring(0, 60)}${line.length > 60 ? '...' : ''}`));
+    });
+    if (lines.length > 3) {
+      console.log(chalk.gray(`   ... (${lines.length - 3} more lines)`));
+    }
   }
   console.log(chalk.gray('\n' + '─'.repeat(50)));
   console.log(chalk.yellow('Commands:'));
   console.log(chalk.yellow('  /clear  - Clear conversation history'));
+  console.log(chalk.yellow('  /stats  - Show agent statistics'));
+  console.log(chalk.yellow('  /reset  - Reset statistics'));
   console.log(chalk.yellow('  /exit   - Exit the application'));
   console.log(chalk.yellow('  /help   - Show this help message'));
   console.log(chalk.gray('─'.repeat(50) + '\n'));
 
-  const agent = new Agent(apiUrl, model, apiKey, systemPrompt);
+  const agent = new Agent(apiUrl, model, apiKey, systemPrompt, useNativeToolCalling);
 
   const rl = readline.createInterface({
     input: process.stdin,
@@ -62,8 +74,24 @@ async function startInteractiveMode(
     if (input === '/help') {
       console.log(chalk.yellow('\nAvailable commands:'));
       console.log(chalk.yellow('  /clear  - Clear conversation history'));
+      console.log(chalk.yellow('  /stats  - Show agent statistics'));
+      console.log(chalk.yellow('  /reset  - Reset statistics'));
       console.log(chalk.yellow('  /exit   - Exit the application'));
       console.log(chalk.yellow('  /help   - Show this help message\n'));
+      rl.prompt();
+      return;
+    }
+
+    if (input === '/stats') {
+      agent.printStats();
+      console.log();
+      rl.prompt();
+      return;
+    }
+
+    if (input === '/reset') {
+      agent.resetStats();
+      console.log(chalk.green('\n✓ Statistics reset\n'));
       rl.prompt();
       return;
     }
@@ -107,21 +135,16 @@ program
   .description('AI Agent CLI with OpenAI-compatible API support')
   .version('1.0.0');
 
+
+
 program
   .option('-u, --url <url>', 'API base URL', process.env.API_URL || 'https://api.openai.com')
   .option('-m, --model <model>', 'Model name', process.env.MODEL || 'gpt-4-turbo-preview')
   .option('-k, --api-key <key>', 'API key', process.env.OPENAI_API_KEY)
-  .option('-s, --system <prompt>', 'System prompt', 'You are a helpful AI assistant with access to tools.')
+  .option('-s, --system <prompt>', 'System prompt', SYSTEM_PROMPT)
   .option('-c, --command <message>', 'Run a single command')
   .action(async (options) => {
-    // if (!options.apiKey) {
-    //   console.error(chalk.red('❌ Error: API key is required'));
-    //   console.error(chalk.yellow('Set it via:'));
-    //   console.error(chalk.yellow('  - Command line: --api-key YOUR_KEY'));
-    //   console.error(chalk.yellow('  - Environment: OPENAI_API_KEY=YOUR_KEY'));
-    //   console.error(chalk.yellow('  - .env file: OPENAI_API_KEY=YOUR_KEY'));
-    //   process.exit(1);
-    // }
+
 
     if (options.command) {
       await runSingleCommand(
@@ -140,5 +163,4 @@ program
       );
     }
   });
-
 program.parse();

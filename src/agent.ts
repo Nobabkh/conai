@@ -10,12 +10,24 @@ export class Agent {
   private conversationHistory: Message[] = [];
   private toolRegistry: ToolRegistry;
   private maxIterations: number = 10;
+  private useNativeToolCalling: boolean = true;
+  private maxRetries: number = 3;
+  
+  // Statistics
+  public stats = {
+    totalRequests: 0,
+    successfulToolCalls: 0,
+    failedToolCalls: 0,
+    retriedToolCalls: 0,
+    totalToolsExecuted: 0
+  };
 
   constructor(
     private apiUrl: string,
     private model: string = 'gpt-4',
     private apiKey?: string,
-    private systemPrompt?: string
+    private systemPrompt?: string,
+    useNativeToolCalling: boolean = true
   ) {
     this.client = axios.create({
       baseURL: apiUrl,
@@ -25,6 +37,7 @@ export class Agent {
       }
     });
     this.toolRegistry = new ToolRegistry();
+    this.useNativeToolCalling = useNativeToolCalling;
 
     // Add system prompt if provided
     if (systemPrompt) {
@@ -136,10 +149,15 @@ export class Agent {
     const request: ChatCompletionRequest = {
       model: this.model,
       messages: this.conversationHistory,
-      tools: this.toolRegistry.getTools(),
-      tool_choice: 'auto',
-      max_tokens: 4096
+      max_tokens: 4096,
+
     };
+
+    // Only add tools for native tool calling
+    if (this.useNativeToolCalling) {
+      request.tools = this.toolRegistry.getTools();
+      request.tool_choice = 'auto';
+    }
 
     const response = await this.client.post('/v1/chat/completions', request);
     return response.data;
@@ -152,5 +170,39 @@ export class Agent {
   clearHistory(): void {
     const systemMessage = this.conversationHistory.find(m => m.role === 'system');
     this.conversationHistory = systemMessage ? [systemMessage] : [];
+  }
+
+  getStats() {
+    return {
+      ...this.stats,
+      successRate: this.stats.totalRequests > 0 
+        ? ((this.stats.successfulToolCalls / (this.stats.successfulToolCalls + this.stats.failedToolCalls)) * 100).toFixed(2)
+        : '0.00',
+      avgToolsPerCall: this.stats.successfulToolCalls > 0
+        ? (this.stats.totalToolsExecuted / this.stats.successfulToolCalls).toFixed(2)
+        : '0.00'
+    };
+  }
+
+  printStats() {
+    const stats = this.getStats();
+    console.log(chalk.bold.cyan('\n📊 Agent Statistics:'));
+    console.log(chalk.white(`   Total Requests: ${stats.totalRequests}`));
+    console.log(chalk.green(`   Successful Tool Calls: ${stats.successfulToolCalls}`));
+    console.log(chalk.red(`   Failed Tool Calls: ${stats.failedToolCalls}`));
+    console.log(chalk.yellow(`   Retried Tool Calls: ${stats.retriedToolCalls}`));
+    console.log(chalk.blue(`   Total Tools Executed: ${stats.totalToolsExecuted}`));
+    console.log(chalk.magenta(`   Success Rate: ${stats.successRate}%`));
+    console.log(chalk.cyan(`   Avg Tools Per Call: ${stats.avgToolsPerCall}`));
+  }
+
+  resetStats() {
+    this.stats = {
+      totalRequests: 0,
+      successfulToolCalls: 0,
+      failedToolCalls: 0,
+      retriedToolCalls: 0,
+      totalToolsExecuted: 0
+    };
   }
 }

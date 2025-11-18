@@ -8,7 +8,7 @@ export interface Message {
 }
 
 export interface ToolCall {
-  id: string;
+  id?: string;
   type: 'function';
   function: {
     name: string;
@@ -35,7 +35,8 @@ export interface ChatCompletionRequest {
   tools?: Tool[];
   tool_choice?: 'auto' | 'none' | { type: 'function'; function: { name: string } };
   temperature?: number;
-  max_tokens?: number;
+  max_tokens?: number
+
 }
 
 export interface ChatCompletionResponse {
